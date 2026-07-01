@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vector Face Search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F4F3EE;
+    --bg-panel: #EAE8E0;
+    --ink: #1A1A18;
+    --ink-soft: #6B6760;
+    --accent: #8B7355;
+    --match: #3D5A4C;
+    --match-bg: #E4E9E2;
+    --danger: #B5402E;
+    --line: #D9D6CC;
+    --white: #FCFCFA;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 28px 40px 20px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar .mark {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--ink-soft);
+    letter-spacing: 0.04em;
+  }
+
+  .topbar h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    min-height: calc(100vh - 73px);
+  }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- LEFT PANEL ---------- */
+  .panel {
+    background: var(--bg-panel);
+    border-right: 1px solid var(--line);
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .field-group { display: flex; flex-direction: column; gap: 10px; }
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+  }
+
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--white);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    margin-right: 8px;
+  }
+
+  .dropzone {
+    border: 1.5px dashed var(--line);
+    border-radius: 6px;
+    background: var(--white);
+    padding: 22px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .dropzone:hover { border-color: var(--accent); }
+  .dropzone.has-file { border-color: var(--match); border-style: solid; background: var(--match-bg); }
+  .dropzone.disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+
+  .dropzone-text {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .dropzone-filename {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--ink);
+    margin-top: 6px;
+    word-break: break-all;
+  }
+
+  input[type="file"] { display: none; }
+
+  .btn {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 11px 18px;
+    border-radius: 5px;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+  }
+
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-primary { background: var(--ink); color: var(--white); }
+  .btn-primary:hover:not(:disabled) { opacity: 0.85; }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+  }
+  .btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--white); }
+
+  .status-block {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    padding: 14px;
+    border-radius: 5px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    line-height: 1.6;
+  }
+
+  .status-block .status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-right: 7px;
+    background: var(--ink-soft);
+  }
+  .status-block.idle .status-dot { background: var(--ink-soft); }
+  .status-block.processing .status-dot { background: var(--accent); animation: pulse 1.4s infinite; }
+  .status-block.done .status-dot { background: var(--match); }
+  .status-block.error .status-dot { background: var(--danger); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .progress-track {
+    height: 4px;
+    background: var(--line);
+    border-radius: 2px;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.3s ease;
+  }
+
+  .panel-footer {
+    margin-top: auto;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  /* ---------- RIGHT PANEL — RESULTS ---------- */
+  .results {
+    padding: 32px 40px;
+    overflow-y: auto;
+  }
+
+  .results-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+
+  .results-header h2 {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .results-count {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 60vh;
+    text-align: center;
+    color: var(--ink-soft);
+    gap: 8px;
+  }
+
+  .empty-state .glyph {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 32px;
+    color: var(--line);
+    margin-bottom: 6px;
+  }
+
+  .empty-state .title { font-size: 14px; font-weight: 600; color: var(--ink); }
+  .empty-state .sub { font-size: 13px; max-width: 280px; }
+
+  .result-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+  }
+
+  .result-card {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--match);
+    border-radius: 6px;
+    padding: 16px;
+    animation: slideIn 0.4s ease;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-card video {
+    width: 100%;
+    border-radius: 4px;
+    background: #000;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .result-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .result-timestamp {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .result-similarity {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--match);
+    background: var(--match-bg);
+    padding: 2px 7px;
+    border-radius: 3px;
+  }
+
+  .result-range {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>Vector Face Search</h1>
+  <div class="mark">CCTV IDENTITY LOOKUP — SESSION LOCAL</div>
+</div>
+
+<div class="layout">
+
+  <!-- LEFT CONTROL PANEL -->
+  <div class="panel">
+
+    <div class="field-group">
+      <div class="field-label"><span class="step-num">1</span>Footage</div>
+      <div class="dropzone" id="videoDropzone">
+        <div class="dropzone-text">Click to upload CCTV video<br>MP4, AVI, MOV, MKV</div>
+        <div class="dropzone-filename" id="videoFilename"></div>
+      </div>
+      <input type="file" id="videoInput" accept=".mp4,.avi,.mov,.mkv">
+      <button class="btn btn-primary" id="uploadVideoBtn" disabled>Index footage</button>
+    </div>
+
+    <div class="status-block idle" id="statusBlock">
+      <span class="status-dot"></span><span id="statusText">No footage indexed yet</span>
+      <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    </div>
+
+    <div class="field-group">
+      <div class="field-label"><span class="step-num">2</span>Photo of person</div>
+      <div class="dropzone disabled" id="photoDropzone">
+        <img id="photoPreview" style="display:none; width:100%; max-height:160px; object-fit:cover; border-radius:4px; margin-bottom:8px;">
+        <div class="dropzone-text" id="photoDropzoneText">Click to upload a face photo</div>
+        <div class="dropzone-filename" id="photoFilename"></div>
+      </div>
+      <input type="file" id="photoInput" accept="image/*">
+      <button class="btn btn-primary" id="searchBtn" disabled>Search footage</button>
+    </div>
+
+    <div class="panel-footer">
+      <button class="btn btn-danger" id="clearBtn" style="width:100%">Clear session</button>
+    </div>
+
+  </div>
+
+  <!-- RIGHT RESULTS PANEL -->
+  <div class="results">
+    <div class="results-header">
+      <h2>Appearances</h2>
+      <div class="results-count" id="resultsCount"></div>
+    </div>
+
+    <div id="resultsContainer">
+      <div class="empty-state" id="emptyState">
+        <div class="glyph">// --:--:--</div>
+        <div class="title">No search run yet</div>
+        <div class="sub">Index a video, then upload a photo to find every timestamp that person appears.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000/api";
+
+const videoInput = document.getElementById('videoInput');
+const videoDropzone = document.getElementById('videoDropzone');
+const videoFilename = document.getElementById('videoFilename');
+const uploadVideoBtn = document.getElementById('uploadVideoBtn');
+
+const photoInput = document.getElementById('photoInput');
+const photoDropzone = document.getElementById('photoDropzone');
+const photoFilename = document.getElementById('photoFilename');
+const searchBtn = document.getElementById('searchBtn');
+
+const statusBlock = document.getElementById('statusBlock');
+const statusText = document.getElementById('statusText');
+const progressFill = document.getElementById('progressFill');
+
+const resultsContainer = document.getElementById('resultsContainer');
+const emptyState = document.getElementById('emptyState');
+const resultsCount = document.getElementById('resultsCount');
+const clearBtn = document.getElementById('clearBtn');
+
+let selectedVideo = null;
+let selectedPhoto = null;
+let pollTimer = null;
+
+videoDropzone.addEventListener('click', () => videoInput.click());
+videoInput.addEventListener('change', () => {
+  if (videoInput.files.length) {
+    selectedVideo = videoInput.files[0];
+    videoFilename.textContent = selectedVideo.name;
+    videoDropzone.classList.add('has-file');
+    uploadVideoBtn.disabled = false;
+  }
+});
+
+photoDropzone.addEventListener('click', () => {
+  if (!photoDropzone.classList.contains('disabled')) photoInput.click();
+});
+photoInput.addEventListener('change', () => {
+  if (photoInput.files.length) {
+    selectedPhoto = photoInput.files[0];
+    photoFilename.textContent = selectedPhoto.name;
+    photoDropzone.classList.add('has-file');
+    searchBtn.disabled = false;
+
+    // Show preview of uploaded photo
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const preview = document.getElementById('photoPreview');
+      const text = document.getElementById('photoDropzoneText');
+      preview.src = e.target.result;
+      preview.style.display = 'block';
+      text.style.display = 'none'; // hide the "Click to upload" text once photo is shown
+    };
+    reader.readAsDataURL(selectedPhoto);
+  }
+});
+
+function setStatus(state, text) {
+  statusBlock.className = 'status-block ' + state;
+  statusText.textContent = text;
+}
+
+uploadVideoBtn.addEventListener('click', async () => {
+  if (!selectedVideo) return;
+  uploadVideoBtn.disabled = true;
+  setStatus('processing', 'Uploading footage...');
+
+  const formData = new FormData();
+  formData.append('file', selectedVideo);
+
+  try {
+    const res = await fetch(`${API_BASE}/upload-video`, { method: 'POST', body: formData });
+    const data = await res.json();
+
+    if (data.error) {
+      setStatus('error', data.error);
+      uploadVideoBtn.disabled = false;
+      return;
+    }
+
+    setStatus('processing', 'Indexing footage — this can take a while...');
+    pollStatus();
+  } catch (err) {
+    setStatus('error', 'Could not reach server. Is the backend running?');
+    uploadVideoBtn.disabled = false;
+  }
+});
+
+function pollStatus() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/indexing-status`);
+      const data = await res.json();
+
+      progressFill.style.width = data.progress + '%';
+
+      if (data.status === 'processing') {
+        setStatus('processing', `Indexing footage... ${data.progress}%`);
+      } else if (data.status === 'done') {
+        setStatus('done', `Footage indexed — ${data.total_detections} face detections found`);
+        clearInterval(pollTimer);
+        photoDropzone.classList.remove('disabled');
+      } else if (data.status === 'error') {
+        setStatus('error', 'Indexing failed. Check server logs.');
+        clearInterval(pollTimer);
+        uploadVideoBtn.disabled = false;
+      }
+    } catch (err) {
+      clearInterval(pollTimer);
+    }
+  }, 2000);
+}
+
+searchBtn.addEventListener('click', async () => {
+  if (!selectedPhoto) return;
+  searchBtn.disabled = true;
+  searchBtn.textContent = 'Searching...';
+
+  const formData = new FormData();
+  formData.append('file', selectedPhoto);
+
+  try {
+    const res = await fetch(`${API_BASE}/search-photo`, { method: 'POST', body: formData });
+    const data = await res.json();
+    renderResults(data);
+  } catch (err) {
+    alert('Search failed. Is the backend running?');
+  } finally {
+    searchBtn.disabled = false;
+    searchBtn.textContent = 'Search footage';
+  }
+});
+
+function renderResults(data) {
+  if (!data.person_found || data.appearances.length === 0) {
+    resultsContainer.innerHTML = `
+      <div class="empty-state">
+        <div class="glyph">// no match</div>
+        <div class="title">Person not found in this footage</div>
+        <div class="sub">Try a clearer photo, or this person may not appear in the indexed video.</div>
+      </div>`;
+    resultsCount.textContent = '';
+    return;
+  }
+
+  resultsCount.textContent = `${data.appearance_count} appearance${data.appearance_count > 1 ? 's' : ''} found`;
+
+  const cards = data.appearances.map(app => {
+    const simPct = Math.round(app.avg_similarity * 100);
+    const clipUrl = `${API_BASE}/clip/${encodeURIComponent(app.clip_path.split(/[\\/]/).pop())}`;
+    return `
+      <div class="result-card">
+        <video controls preload="metadata" src="${clipUrl}"></video>
+        <div class="result-meta">
+          <div class="result-timestamp">${app.start_timestamp}</div>
+          <div class="result-similarity">${simPct}% match</div>
+        </div>
+        <div class="result-range">window ${app.start_timestamp} – ${app.end_timestamp} · ${app.detection_count} detection${app.detection_count > 1 ? 's' : ''}</div>
+      </div>`;
+  }).join('');
+
+  resultsContainer.innerHTML = `<div class="result-grid">${cards}</div>`;
+}
+
+clearBtn.addEventListener('click', async () => {
+  if (!confirm('This deletes the indexed footage and all results. Continue?')) return;
+
+  try {
+    await fetch(`${API_BASE}/clear-session`, { method: 'POST' });
+  } catch (err) {}
+
+  selectedVideo = null;
+  selectedPhoto = null;
+  videoInput.value = '';
+  photoInput.value = '';
+  videoFilename.textContent = '';
+  photoFilename.textContent = '';
+  document.getElementById('photoPreview').style.display = 'none';
+  document.getElementById('photoPreview').src = '';
+  document.getElementById('photoDropzoneText').style.display = 'block';
+  videoDropzone.classList.remove('has-file');
+  photoDropzone.classList.remove('has-file', 'disabled');
+  photoDropzone.classList.add('disabled');
+  uploadVideoBtn.disabled = true;
+  searchBtn.disabled = true;
+  progressFill.style.width = '0%';
+  setStatus('idle', 'No footage indexed yet');
+
+  resultsContainer.innerHTML = `
+    <div class="empty-state">
+      <div class="glyph">// --:--:--</div>
+      <div class="title">No search run yet</div>
+      <div class="sub">Index a video, then upload a photo to find every timestamp that person appears.</div>
+    </div>`;
+  resultsCount.textContent = '';
+});
+</script>
+
+</body>
+</html>
